@@ -226,6 +226,12 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 .vbody iframe { width: 100%; height: 100%; border: 0; background: #fff; }
 .vbody img { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
 .vbody pre { margin: 0; padding: 16px max(16px, env(safe-area-inset-left, 0px)); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.pdfpages { padding: 8px 8px 24px; }
+.pdfpages canvas { display: block; margin: 0 auto 10px; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .25); }
+.docx { padding: 16px max(16px, env(safe-area-inset-left, 0px)); max-width: 720px; margin: 0 auto; overflow-wrap: anywhere; }
+.docx table { border-collapse: collapse; width: 100%; }
+.docx td, .docx th { border: 1px solid var(--line); padding: 6px; vertical-align: top; }
+.docx img { max-width: 100%; height: auto; }
 .vmsg { margin: auto; max-width: 420px; padding: 24px; text-align: center; color: var(--muted); }
 #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 60; max-width: calc(100% - 32px); text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -253,6 +259,9 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="pdf.min.js"></script>
+<script src="mammoth.browser.min.js"></script>
+<script>if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc="pdf.worker.min.js";}</script>
 <script>
 /* ---------- Programmes (d'après les programmes éducatifs officiels) ---------- */
 var LEVELS = [
@@ -313,6 +322,8 @@ var pendingDel = null;
 var pendingLesson = null;
 var lastKind = KINDS[0];
 var viewerURL = null;
+var viewToken = 0;
+var viewPdf = null;
 
 try { var saved = localStorage.getItem("classeur-niveau"); if (saved && LEVELS.some(function (l) { return l.id === saved; })) currentLevel = saved; } catch (e) {}
 LEVELS.forEach(function (lv) { openThemes[lv.id + ":0"] = true; });
@@ -451,28 +462,84 @@ async function addFiles(list) {
   toast(failed ? "Certains fichiers n’ont pas pu être enregistrés (espace insuffisant ?)" : plural(added, "fichier ajouté", "fichiers ajoutés"));
 }
 
+function resetViewer() {
+  viewToken++;
+  if (viewPdf) { try { viewPdf.destroy(); } catch (e) {} viewPdf = null; }
+  if (viewerURL) { URL.revokeObjectURL(viewerURL); viewerURL = null; }
+}
 function closeViewer() {
+  resetViewer();
   document.getElementById("viewer").hidden = true;
   document.getElementById("vbody").innerHTML = "";
-  if (viewerURL) { URL.revokeObjectURL(viewerURL); viewerURL = null; }
+}
+
+/* Affiche un PDF page par page (lecteur intégré pdf.js, quand il est disponible). */
+async function renderPDF(blob, body, tok) {
+  var data = new Uint8Array(await blob.arrayBuffer());
+  var pdf = await pdfjsLib.getDocument({ data: data }).promise;
+  if (tok !== viewToken) { pdf.destroy(); return; }
+  viewPdf = pdf;
+  body.innerHTML = "";
+  var wrap = document.createElement("div");
+  wrap.className = "pdfpages";
+  body.appendChild(wrap);
+  var cssW = Math.max(260, Math.min(body.clientWidth - 16, 900));
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) { if (en.isIntersecting) { io.unobserve(en.target); en.target._draw(); } });
+  }, { root: body, rootMargin: "900px 0px" });
+  for (var i = 1; i <= pdf.numPages; i++) {
+    var page = await pdf.getPage(i);
+    if (tok !== viewToken) return;
+    var base = page.getViewport({ scale: 1 });
+    var vp = page.getViewport({ scale: (cssW / base.width) * dpr });
+    var c = document.createElement("canvas");
+    c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+    c.style.width = cssW + "px";
+    c.style.height = Math.round(cssW * base.height / base.width) + "px";
+    (function (pg, cv, v) { cv._draw = function () { if (tok === viewToken) pg.render({ canvasContext: cv.getContext("2d"), viewport: v }); }; })(page, c, vp);
+    wrap.appendChild(c);
+    io.observe(c);
+  }
 }
 async function openFile(id) {
   var f = files.filter(function (x) { return x.id === id; })[0];
   if (!f) return;
   var body = document.getElementById("vbody");
   document.getElementById("vtitle").textContent = f.name;
+  resetViewer();
   body.innerHTML = "";
   var low = f.name.toLowerCase();
   if (f.type.indexOf("image/") === 0) {
     viewerURL = URL.createObjectURL(f.blob);
     var img = document.createElement("img"); img.src = viewerURL; img.alt = f.name; body.appendChild(img);
   } else if (f.type === "application/pdf" || low.slice(-4) === ".pdf") {
+    if (window.pdfjsLib) {
+      var tok = viewToken;
+      body.innerHTML = '<div class="vmsg">Ouverture du PDF…</div>';
+      document.getElementById("viewer").hidden = false;
+      try { await renderPDF(f.blob, body, tok); }
+      catch (err) { if (tok === viewToken) body.innerHTML = '<div class="vmsg"><p><strong>' + esc(f.name) + "</strong></p><p>Ce PDF n’a pas pu être affiché (fichier protégé ou abîmé ?).</p></div>"; }
+      return;
+    }
     viewerURL = URL.createObjectURL(new Blob([f.blob], { type: "application/pdf" }));
     var fr = document.createElement("iframe"); fr.src = viewerURL; fr.title = f.name; body.appendChild(fr);
   } else if (f.type.indexOf("text/") === 0 || /\.(txt|md|csv)$/.test(low)) {
     var pre = document.createElement("pre"); pre.textContent = await f.blob.text(); body.appendChild(pre);
+  } else if (window.mammoth && /\.docx$/.test(low)) {
+    var tk = viewToken;
+    body.innerHTML = '<div class="vmsg">Ouverture du document…</div>';
+    document.getElementById("viewer").hidden = false;
+    try {
+      var res = await mammoth.convertToHtml({ arrayBuffer: await f.blob.arrayBuffer() });
+      if (tk !== viewToken) return;
+      body.innerHTML = '<div class="docx">' + res.value + "</div>";
+    } catch (err) {
+      if (tk === viewToken) body.innerHTML = '<div class="vmsg"><p><strong>' + esc(f.name) + "</strong></p><p>Ce document Word n’a pas pu être affiché.</p></div>";
+    }
+    return;
   } else {
-    body.innerHTML = '<div class="vmsg"><p><strong>' + esc(f.name) + "</strong></p><p>Ce format (Word, PowerPoint…) ne peut pas s’afficher ici. Le fichier reste bien enregistré dans le classeur.</p></div>";
+    body.innerHTML = '<div class="vmsg"><p><strong>' + esc(f.name) + "</strong></p><p>Ce format (PowerPoint, Excel, ancien Word .doc…) ne peut pas s’afficher ici. Le fichier reste bien enregistré dans le classeur.</p></div>";
   }
   document.getElementById("viewer").hidden = false;
 }
@@ -559,5 +626,6 @@ render();
   render();
 })();
 </script>
+
 </body>
 </html>
