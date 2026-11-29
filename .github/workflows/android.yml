@@ -1,0 +1,63 @@
+name: Compiler l'application Android
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Installer les outils
+        run: npm ci
+
+      - name: Créer le projet Android
+        run: npx cap add android
+
+      - name: Ajouter l'icône et les écrans de démarrage
+        run: cp -r resources/android-res/. android/app/src/main/res/
+
+      - name: Copier la page de l'application
+        run: npx cap sync android
+
+      - name: Clé de signature fixe (permet de mettre à jour sans désinstaller)
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+
+      - name: Compiler l'APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Préparer le fichier
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/ClasseurPC.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClasseurPC-apk
+          path: dist/ClasseurPC.apk
+
+      - name: Publier l'APK dans les Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Classeur PC v${{ github.run_number }}
+          files: dist/ClasseurPC.apk
