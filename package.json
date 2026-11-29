@@ -1,0 +1,13 @@
+{
+  "name": "classeur-pc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Classeur de cours de Physique-Chimie (programmes de Côte d'Ivoire)",
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11"
+  }
+}

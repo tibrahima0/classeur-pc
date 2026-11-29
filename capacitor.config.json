@@ -1,0 +1,8 @@
+{
+  "appId": "app.classeurpc",
+  "appName": "Classeur PC",
+  "webDir": "www",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}
