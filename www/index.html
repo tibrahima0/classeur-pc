@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classeur PC</title>
+<style>
+/* Layout : une colonne de téléphone, barre de recherche et onglets de niveau collants, thèmes repliables, leçons repliables avec leurs fichiers. */
+:root {
+  --bg: #f3f5f3;
+  --surface: #ffffff;
+  --fg: #16211e;
+  --muted: #566562;
+  --line: #d9e0dd;
+  --accent: #0b6b5c;
+  --accent-ink: #ffffff;
+  --accent-soft: #dcf0ea;
+  --danger: #b3261e;
+  --danger-soft: #fbe4e2;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1513;
+    --surface: #16201d;
+    --fg: #e6eeeb;
+    --muted: #93a5a0;
+    --line: #26332f;
+    --accent: #4cc2ab;
+    --accent-ink: #06201b;
+    --accent-soft: #15332d;
+    --danger: #ff8a80;
+    --danger-soft: #3a1a18;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1513;
+  --surface: #16201d;
+  --fg: #e6eeeb;
+  --muted: #93a5a0;
+  --line: #26332f;
+  --accent: #4cc2ab;
+  --accent-ink: #06201b;
+  --accent-soft: #15332d;
+  --danger: #ff8a80;
+  --danger-soft: #3a1a18;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  padding-block: 8px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--bg);
+  z-index: 10;
+}
+.wrap { max-width: 720px; margin: 0 auto; }
+.top { padding: 18px 0 10px; }
+.eyebrow { margin: 0 0 2px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+h1 { margin: 0; font-family: var(--font-display); font-size: 30px; line-height: 1.1; font-weight: 700; text-wrap: balance; }
+.bar {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 9;
+  background: var(--bg);
+  padding: 8px 0 10px;
+  display: grid;
+  gap: 10px;
+}
+.search input {
+  width: 100%;
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  min-height: 46px;
+}
+.search input::placeholder { color: var(--muted); }
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(88px, 1fr); gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  font: inherit;
+  font-weight: 600;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 6px;
+  min-height: 52px;
+  cursor: pointer;
+  display: grid;
+  gap: 0;
+  place-items: center;
+  line-height: 1.2;
+}
+.tab small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tab[aria-selected="true"] small { color: var(--accent-ink); opacity: .85; }
+button, input, select { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.summaryline { margin: 6px 0 12px; color: var(--muted); font-size: 14px; }
+#notice { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-size: 14px; }
+.levelhead { font-family: var(--font-display); font-size: 20px; margin: 22px 0 8px; }
+.theme { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin: 0 0 10px; overflow: hidden; }
+.theme > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 17px;
+  min-height: 52px;
+}
+.theme > summary::-webkit-details-marker, .lesson > summary::-webkit-details-marker { display: none; }
+.theme > summary .tname { flex: 1; min-width: 0; text-wrap: balance; }
+.theme > summary .tcount { font-family: var(--font-body); font-weight: 400; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.chev { width: 10px; height: 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; flex: none; }
+details[open] > summary > .chev { transform: rotate(45deg); }
+.lessons { border-top: 1px solid var(--line); }
+.lesson { border-top: 1px solid var(--line); }
+.lesson:first-child { border-top: 0; }
+.lesson > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+}
+.ltxt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.ltitle { font-weight: 500; overflow-wrap: anywhere; }
+.lmeta { font-size: 13px; color: var(--muted); }
+.pill { font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 3px 9px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lbody { padding: 4px 16px 16px; display: grid; gap: 12px; }
+.files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.file { display: flex; gap: 8px; align-items: stretch; }
+.fopen {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "chip name" "chip size";
+  column-gap: 10px;
+  align-items: center;
+  text-align: left;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+.chip { grid-area: chip; font-size: 12px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 3px 7px; white-space: nowrap; }
+.fname { grid-area: name; overflow-wrap: anywhere; font-size: 15px; }
+.fsize { grid-area: size; font-size: 12px; color: var(--muted); }
+.btn {
+  font: inherit;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-height: 46px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.danger { color: var(--danger); }
+.btn.danger.armed { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.small { font-size: 14px; padding: 6px 12px; min-height: 40px; align-self: center; }
+.add { display: flex; flex-wrap: wrap; gap: 8px; }
+.add select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 46px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.add .btn { flex: 1 1 180px; }
+.hint { margin: 0; font-size: 14px; color: var(--muted); }
+.newl { display: flex; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+.newl input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 44px;
+}
+.empty { text-align: center; color: var(--muted); padding: 32px 8px; }
+.foot { margin: 28px 0 0; font-size: 13px; color: var(--muted); }
+#viewer { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+#viewer[hidden] { display: none; }
+.vhead { display: flex; align-items: center; gap: 10px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); background: var(--surface); }
+.vhead strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+.vbody { flex: 1; min-height: 0; overflow: auto; display: grid; }
+.vbody iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.vbody img { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
+.vbody pre { margin: 0; padding: 16px max(16px, env(safe-area-inset-left, 0px)); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.vmsg { margin: auto; max-width: 420px; padding: 24px; text-align: center; color: var(--muted); }
+#toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 60; max-width: calc(100% - 32px); text-align: center; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <p class="eyebrow">Physique-Chimie · Côte d’Ivoire</p>
+    <h1>Classeur de cours</h1>
+  </header>
+  <div class="bar">
+    <div class="search"><input id="q" type="search" placeholder="Chercher une leçon ou un fichier" autocomplete="off" aria-label="Chercher une leçon ou un fichier"></div>
+    <div class="tabs" role="tablist" id="tabs" aria-label="Niveau"></div>
+  </div>
+  <div id="notice" hidden></div>
+  <main id="app"></main>
+  <p class="foot">Programmes officiels de 5ème, 4ème, 3ème, 2nde C, Terminale C et Terminale D. Les durées sont celles du guide d’exécution. Vos fichiers sont enregistrés sur cet appareil, dans ce navigateur, et ne sont envoyés nulle part.</p>
+</div>
+
+<input type="file" id="picker" multiple hidden>
+<div id="viewer" hidden>
+  <div class="vhead"><strong id="vtitle"></strong><button class="btn small" id="vclose" type="button">Fermer</button></div>
+  <div class="vbody" id="vbody"></div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- Programmes (d'après les programmes éducatifs officiels) ---------- */
+var LEVELS = [
+  { id: "5e", label: "5ème", themes: [
+    ["Électricité", [["Adaptation d’un générateur à un récepteur", "2 séances"], ["Association de lampes électriques", "2 séances"], ["Association de piles en série", "2 séances"]]],
+    ["Propriétés physiques de la matière", [["Dilatation des solides", "2 séances"], ["Dilatation des liquides", "2 séances"], ["Dilatation des gaz", "1 séance"]]],
+    ["Mesure de grandeurs physiques", [["Intensité du courant électrique", "2 séances"], ["Tension électrique", "2 séances"], ["Pression atmosphérique", "2 séances"]]],
+    ["Mélanges et réactions chimiques", [["Les mélanges", "2 séances"], ["Atomes et molécules", "2 séances"], ["Combustion du carbone", "2 séances"], ["Combustion du soufre", "1 séance"]]]
+  ]},
+  { id: "4e", label: "4ème", themes: [
+    ["Optique", [["Sources et récepteurs de lumière", "2 séances"], ["Propagation de la lumière", "1 séance"], ["Les phases de la Lune et les éclipses", "2 séances"], ["Analyse et synthèse de la lumière blanche", "2 séances"]]],
+    ["Courants et tensions alternatifs", [["Aimant et bobine", "1 séance"], ["Production d’une tension alternative", "2 séances"], ["Tension alternative sinusoïdale", "1 séance"], ["Les dangers du courant du secteur", "2 séances"], ["Transformation, redressement et lissage d’une tension alternative sinusoïdale", "2 séances"]]],
+    ["Les ions", [["Atomes et ions", "2 séances"], ["Transformation d’un métal en ion et inversement", "2 séances"]]],
+    ["L’eau potable", [["Traitement de l’eau", "2 séances"], ["Qualité de l’eau", "2 séances"]]]
+  ]},
+  { id: "3e", label: "3ème", themes: [
+    ["Optique", [["Les lentilles", "2 séances"], ["Les défauts de l’œil et leurs corrections", "1 séance"]]],
+    ["Mécanique", [["Masse et poids d’un corps", "1 séance"], ["Les forces", "2 séances"], ["Équilibre d’un solide soumis à deux forces", "1 séance"], ["Travail et puissance mécaniques", "1 séance"], ["Énergie mécanique", "1 séance"]]],
+    ["Électricité", [["Puissance et énergie électriques", "2 séances"], ["Le conducteur ohmique", "2 séances"]]],
+    ["Les réactions chimiques", [["Électrolyse et synthèse de l’eau", "2 séances"], ["Les alcanes", "2 séances"], ["Oxydation des corps purs simples", "2 séances"], ["Réduction des oxydes", "2 séances"], ["Solutions acides, basiques et neutres", "2 séances"]]]
+  ]},
+  { id: "2c", label: "2nde C", themes: [
+    ["Mécanique", [["Le mouvement"], ["Actions mécaniques ou forces"], ["Équilibre d’un solide soumis à deux, puis à trois forces"], ["Équilibre d’un solide mobile autour d’un axe fixe"], ["Principe de l’inertie"], ["Quantité de mouvement"]]],
+    ["Électricité et électronique", [["Le courant électrique"], ["Intensité d’un courant continu"], ["Tension électrique"], ["Étude expérimentale de quelques dipôles passifs"], ["Étude expérimentale d’un dipôle actif. Point de fonctionnement"], ["Le transistor, amplificateur de courant. La chaîne électronique"]]],
+    ["La matière et ses transformations", [["L’élément chimique"], ["Structure de l’atome"], ["Classification périodique des éléments chimiques"], ["Ions et molécules"], ["Mole et grandeurs molaires"], ["Équation-bilan d’une réaction chimique"], ["Le chlorure de sodium solide"]]],
+    ["Ions en solutions aqueuses", [["Solutions aqueuses ioniques"], ["Tests d’identification de quelques ions"], ["Solutions acides et basiques. Mesures de pH"], ["Réaction acido-basique. Dosage"]]]
+  ]},
+  { id: "tc", label: "Tle C", themes: [
+    ["Mécanique", [["Cinématique du point", "10 h"], ["Mouvement du centre d’inertie d’un solide", "6 h"], ["Interaction gravitationnelle", "5 h"], ["Mouvements dans les champs E et g uniformes", "8 h"], ["Oscillations mécaniques libres", "6 h"]]],
+    ["Électromagnétisme", [["Champ magnétique", "4 h"], ["Mouvement d’une particule chargée dans un champ magnétique uniforme", "6 h"], ["Loi de Laplace", "4 h"], ["Induction électromagnétique", "10 h"], ["Auto-induction", "4 h"]]],
+    ["Électricité", [["Montages dérivateur et intégrateur", "2 h"], ["Oscillations électriques libres dans un circuit LC", "6 h"], ["Circuit RLC série en régime sinusoïdal forcé", "4 h"], ["Résonance d’intensité d’un circuit RLC série", "4 h"], ["Puissance en régime sinusoïdal", "2 h"]]],
+    ["La lumière : onde ou particule", [["Modèle ondulatoire de la lumière", "4 h"], ["Modèle corpusculaire de la lumière", "3 h"]]],
+    ["Réactions nucléaires", [["Réactions nucléaires spontanées", "6 h"], ["Réactions nucléaires provoquées", "4 h"]]],
+    ["Chimie organique", [["Les alcools", "7 h"], ["Composés carbonylés : aldéhydes et cétones", "2 h"], ["Acides carboxyliques et dérivés", "3 h"], ["Fabrication du savon", "2 h"]]],
+    ["Chimie générale", [["Solutions aqueuses, notion de pH", "4 h"], ["Acide fort, base forte", "4 h"], ["Acide faible, base faible", "4 h"], ["Couples acide/base, classification", "7 h"], ["Réactions acido-basiques, solutions tampons", "8 h"], ["Dosage acido-basique", "2 h"]]]
+  ]},
+  { id: "td", label: "Tle D", themes: [
+    ["Mécanique", [["Cinématique du point", "10 h"], ["Mouvement du centre d’inertie d’un système matériel", "6 h"], ["Mouvements dans un champ uniforme", "7 h"], ["Oscillations mécaniques libres", "6 h"]]],
+    ["Électromagnétisme", [["Champ magnétique", "4 h"], ["Mouvement d’une particule chargée dans un champ magnétique uniforme", "6 h"], ["Loi de Laplace", "4 h"], ["Induction électromagnétique", "8 h"], ["Auto-induction", "4 h"]]],
+    ["Électricité", [["Montages dérivateur et intégrateur", "2 h"], ["Oscillations électriques libres dans un circuit LC", "6 h"], ["Circuit RLC série en régime sinusoïdal forcé", "4 h"], ["Résonance d’intensité d’un circuit RLC série", "4 h"], ["Puissance en régime sinusoïdal", "2 h"]]],
+    ["Réactions nucléaires", [["Réactions nucléaires spontanées", "5 h"], ["Réactions nucléaires provoquées", "4 h"]]],
+    ["Chimie organique", [["Les alcools", "6 h"], ["Composés carbonylés : aldéhydes et cétones", "2 h"], ["Les amines", "1 h"], ["Acides carboxyliques et dérivés", "3 h"], ["Fabrication du savon", "1 h"]]],
+    ["Chimie générale", [["Solutions aqueuses, notion de pH", "4 h"], ["Acide fort, base forte", "4 h"], ["Acide faible, base faible", "3,5 h"], ["Couples acide/base, classification", "6,5 h"], ["Réactions acido-basiques, solutions tampons", "7 h"], ["Dosage acido-basique", "2 h"]]],
+    ["Cinétique chimique", [["Vitesses de formation et de disparition d’une espèce chimique", "2 h"], ["Les facteurs cinétiques", "1 h"]]]
+  ]}
+];
+var KINDS = ["Cours", "Fiche de préparation", "Exercices", "Devoir", "Correction", "Barème", "Autre"];
+
+/* ---------- État ---------- */
+var files = [];      /* {id, lessonId, kind, name, type, size, added, blob} */
+var custom = [];     /* {id, level, theme, title} */
+var storeOK = false;
+var currentLevel = LEVELS[0].id;
+var query = "";
+var openThemes = {};
+var openLessons = {};
+var pendingDel = null;
+var pendingLesson = null;
+var lastKind = KINDS[0];
+var viewerURL = null;
+
+try { var saved = localStorage.getItem("classeur-niveau"); if (saved && LEVELS.some(function (l) { return l.id === saved; })) currentLevel = saved; } catch (e) {}
+LEVELS.forEach(function (lv) { openThemes[lv.id + ":0"] = true; });
+
+/* ---------- Stockage local (IndexedDB) ---------- */
+var db = null;
+function openDB() {
+  return new Promise(function (res, rej) {
+    if (!window.indexedDB) return rej(new Error("no idb"));
+    var r = indexedDB.open("classeur-cours", 1);
+    r.onupgradeneeded = function () {
+      var d = r.result;
+      d.createObjectStore("files", { keyPath: "id" });
+      d.createObjectStore("custom", { keyPath: "id" });
+    };
+    r.onsuccess = function () { res(r.result); };
+    r.onerror = function () { rej(r.error); };
+    r.onblocked = function () { rej(new Error("blocked")); };
+  });
+}
+function tx(store, mode, fn) {
+  return new Promise(function (res, rej) {
+    var t = db.transaction(store, mode);
+    var out = fn(t.objectStore(store));
+    t.oncomplete = function () { res(out && out.result !== undefined ? out.result : undefined); };
+    t.onerror = function () { rej(t.error); };
+    t.onabort = function () { rej(t.error); };
+  });
+}
+function dbAll(store) { return tx(store, "readonly", function (s) { return s.getAll(); }); }
+function dbPut(store, obj) { return tx(store, "readwrite", function (s) { return s.put(obj); }); }
+function dbDel(store, id) { return tx(store, "readwrite", function (s) { return s.delete(id); }); }
+
+/* ---------- Utilitaires ---------- */
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+function uid() { try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {} return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
+function fmtSize(n) { if (n < 1024) return n + " o"; if (n < 1048576) return Math.round(n / 1024) + " Ko"; return (n / 1048576).toFixed(1).replace(".", ",") + " Mo"; }
+function plural(n, one, many) { return n + " " + (n > 1 ? many : one); }
+var toastTimer;
+function toast(msg) {
+  var t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2600);
+}
+
+/* ---------- Modèle ---------- */
+function lessonsOf(lv, ti) {
+  var base = lv.themes[ti][1].map(function (x, i) { return { id: lv.id + "-" + ti + "-" + i, title: x[0], meta: x[1] || "", custom: false }; });
+  var extra = custom.filter(function (c) { return c.level === lv.id && c.theme === ti; }).map(function (c) { return { id: c.id, title: c.title, meta: "Ajoutée par vous", custom: true }; });
+  return base.concat(extra);
+}
+function filesOfLevel(lv) {
+  var ids = {};
+  lv.themes.forEach(function (th, ti) { lessonsOf(lv, ti).forEach(function (l) { ids[l.id] = 1; }); });
+  return files.filter(function (f) { return ids[f.lessonId]; }).length;
+}
+function lessonCount(lv) { var n = 0; lv.themes.forEach(function (th, ti) { n += lessonsOf(lv, ti).length; }); return n; }
+
+/* ---------- Rendu ---------- */
+function lessonHTML(L) {
+  var fs = files.filter(function (f) { return f.lessonId === L.id; }).sort(function (a, b) { return a.added - b.added; });
+  var list = fs.length
+    ? '<ul class="files">' + fs.map(function (f) {
+        var armed = pendingDel === f.id;
+        return '<li class="file"><button class="fopen" type="button" data-act="open" data-id="' + f.id + '"><span class="chip">' + esc(f.kind) + '</span><span class="fname">' + esc(f.name) + '</span><span class="fsize">' + fmtSize(f.size) + '</span></button>' +
+          '<button class="btn small danger' + (armed ? " armed" : "") + '" type="button" data-act="del" data-id="' + f.id + '">' + (armed ? "Confirmer" : "Retirer") + '</button></li>';
+      }).join("") + "</ul>"
+    : '<p class="hint">Aucun fichier. Choisissez le type, puis ajoutez des fichiers depuis le dossier de votre téléphone.</p>';
+  var opts = KINDS.map(function (k) { return "<option" + (k === lastKind ? " selected" : "") + ">" + esc(k) + "</option>"; }).join("");
+  var rm = L.custom ? '<button class="btn danger small" type="button" data-act="rmlesson" data-id="' + L.id + '">' + (pendingDel === L.id ? "Confirmer la suppression" : "Supprimer cette leçon") + "</button>" : "";
+  return '<details class="lesson" data-lesson="' + L.id + '"' + (openLessons[L.id] ? " open" : "") + ">" +
+    '<summary><span class="ltxt"><span class="ltitle">' + esc(L.title) + "</span>" + (L.meta ? '<span class="lmeta">' + esc(L.meta) + "</span>" : "") + "</span>" +
+    (fs.length ? '<span class="pill">' + plural(fs.length, "fichier", "fichiers") + "</span>" : "") + '<span class="chev"></span></summary>' +
+    '<div class="lbody">' + list + '<div class="add"><select data-kind aria-label="Type de document">' + opts + '</select><button class="btn primary" type="button" data-act="add" data-lesson="' + L.id + '">Ajouter des fichiers</button></div>' + rm + "</div></details>";
+}
+
+function themeHTML(lv, ti, filterFn, forceOpen) {
+  var ls = lessonsOf(lv, ti);
+  if (filterFn) ls = ls.filter(filterFn);
+  if (filterFn && !ls.length) return "";
+  var key = lv.id + ":" + ti;
+  var nFiles = 0;
+  lessonsOf(lv, ti).forEach(function (l) { nFiles += files.filter(function (f) { return f.lessonId === l.id; }).length; });
+  var form = filterFn ? "" : '<form class="newl" data-lv="' + lv.id + '" data-th="' + ti + '"><input name="t" maxlength="120" placeholder="Nouvelle leçon" aria-label="Titre de la nouvelle leçon"><button class="btn small" type="submit">Ajouter</button></form>';
+  return '<details class="theme" data-theme="' + key + '"' + (forceOpen || openThemes[key] ? " open" : "") + "><summary><span class=\"tname\">" + esc(lv.themes[ti][0]) + '</span><span class="tcount">' + plural(ls.length, "leçon", "leçons") + (nFiles ? " · " + plural(nFiles, "fichier", "fichiers") : "") + '</span><span class="chev"></span></summary>' +
+    '<div class="lessons">' + ls.map(lessonHTML).join("") + "</div>" + form + "</details>";
+}
+
+function render() {
+  var tabs = document.getElementById("tabs");
+  var app = document.getElementById("app");
+  tabs.hidden = !!query;
+  tabs.innerHTML = LEVELS.map(function (lv) {
+    var n = filesOfLevel(lv);
+    return '<button class="tab" role="tab" type="button" data-act="level" data-id="' + lv.id + '" aria-selected="' + (lv.id === currentLevel) + '">' + esc(lv.label) + "<small>" + (n ? plural(n, "fichier", "fichiers") : lessonCount(lv) + " leçons") + "</small></button>";
+  }).join("");
+  var sel = tabs.querySelector('[aria-selected="true"]');
+  if (sel && !query) { tabs.scrollLeft = Math.max(0, sel.offsetLeft - (tabs.clientWidth - sel.offsetWidth) / 2); }
+
+  if (!query) {
+    var lv = LEVELS.filter(function (l) { return l.id === currentLevel; })[0];
+    var total = 0; lv.themes.forEach(function (t, i) { total += lessonsOf(lv, i).length; });
+    app.innerHTML = '<p class="summaryline">' + plural(lv.themes.length, "thème", "thèmes") + " · " + plural(total, "leçon", "leçons") + "</p>" +
+      lv.themes.map(function (t, i) { return themeHTML(lv, i, null, false); }).join("");
+    return;
+  }
+  var q = norm(query);
+  var out = "", hits = 0;
+  LEVELS.forEach(function (lv) {
+    var block = "";
+    lv.themes.forEach(function (t, ti) {
+      var html = themeHTML(lv, ti, function (l) {
+        if (norm(l.title).indexOf(q) > -1) return true;
+        return files.some(function (f) { return f.lessonId === l.id && norm(f.name).indexOf(q) > -1; });
+      }, true);
+      if (html) { block += html; hits += (html.match(/class="lesson"/g) || []).length; }
+    });
+    if (block) out += '<h2 class="levelhead">' + esc(lv.label) + "</h2>" + block;
+  });
+  app.innerHTML = out ? '<p class="summaryline">' + plural(hits, "résultat", "résultats") + "</p>" + out : '<p class="empty">Aucune leçon ni aucun fichier ne correspond à « ' + esc(query) + " ».</p>";
+}
+
+/* ---------- Actions ---------- */
+async function addFiles(list) {
+  if (!pendingLesson || !list.length) return;
+  var added = 0, failed = 0;
+  for (var i = 0; i < list.length; i++) {
+    var f = list[i];
+    var rec = { id: uid(), lessonId: pendingLesson, kind: lastKind, name: f.name, type: f.type || "", size: f.size, added: Date.now() + i, blob: f };
+    try { if (storeOK) await dbPut("files", rec); files.push(rec); added++; } catch (e) { failed++; }
+  }
+  openLessons[pendingLesson] = true;
+  render();
+  toast(failed ? "Certains fichiers n’ont pas pu être enregistrés (espace insuffisant ?)" : plural(added, "fichier ajouté", "fichiers ajoutés"));
+}
+
+function closeViewer() {
+  document.getElementById("viewer").hidden = true;
+  document.getElementById("vbody").innerHTML = "";
+  if (viewerURL) { URL.revokeObjectURL(viewerURL); viewerURL = null; }
+}
+async function openFile(id) {
+  var f = files.filter(function (x) { return x.id === id; })[0];
+  if (!f) return;
+  var body = document.getElementById("vbody");
+  document.getElementById("vtitle").textContent = f.name;
+  body.innerHTML = "";
+  var low = f.name.toLowerCase();
+  if (f.type.indexOf("image/") === 0) {
+    viewerURL = URL.createObjectURL(f.blob);
+    var img = document.createElement("img"); img.src = viewerURL; img.alt = f.name; body.appendChild(img);
+  } else if (f.type === "application/pdf" || low.slice(-4) === ".pdf") {
+    viewerURL = URL.createObjectURL(new Blob([f.blob], { type: "application/pdf" }));
+    var fr = document.createElement("iframe"); fr.src = viewerURL; fr.title = f.name; body.appendChild(fr);
+  } else if (f.type.indexOf("text/") === 0 || /\.(txt|md|csv)$/.test(low)) {
+    var pre = document.createElement("pre"); pre.textContent = await f.blob.text(); body.appendChild(pre);
+  } else {
+    body.innerHTML = '<div class="vmsg"><p><strong>' + esc(f.name) + "</strong></p><p>Ce format (Word, PowerPoint…) ne peut pas s’afficher ici. Le fichier reste bien enregistré dans le classeur.</p></div>";
+  }
+  document.getElementById("viewer").hidden = false;
+}
+
+document.getElementById("vclose").addEventListener("click", closeViewer);
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeViewer(); });
+document.getElementById("q").addEventListener("input", function (e) { query = e.target.value.trim(); render(); });
+document.getElementById("picker").addEventListener("change", function (e) {
+  var list = Array.prototype.slice.call(e.target.files || []);
+  e.target.value = "";
+  addFiles(list);
+});
+
+document.body.addEventListener("click", async function (e) {
+  var b = e.target.closest("[data-act]");
+  if (!b) { if (pendingDel) { pendingDel = null; render(); } return; }
+  var act = b.getAttribute("data-act"), id = b.getAttribute("data-id");
+  if (pendingDel && !((act === "del" || act === "rmlesson") && pendingDel === id)) { pendingDel = null; }
+  if (act === "level") {
+    currentLevel = id; try { localStorage.setItem("classeur-niveau", id); } catch (x) {}
+    render(); window.scrollTo(0, 0);
+  } else if (act === "add") {
+    pendingLesson = b.getAttribute("data-lesson");
+    var sel = b.parentElement.querySelector("[data-kind]");
+    if (sel) lastKind = sel.value;
+    document.getElementById("picker").click();
+  } else if (act === "open") {
+    openFile(id);
+  } else if (act === "del") {
+    if (pendingDel !== id) { pendingDel = id; render(); return; }
+    pendingDel = null;
+    try { if (storeOK) await dbDel("files", id); } catch (x) {}
+    files = files.filter(function (f) { return f.id !== id; });
+    render(); toast("Fichier retiré du classeur");
+  } else if (act === "rmlesson") {
+    if (pendingDel !== id) { pendingDel = id; render(); return; }
+    pendingDel = null;
+    var gone = files.filter(function (f) { return f.lessonId === id; });
+    try { if (storeOK) { for (var i = 0; i < gone.length; i++) await dbDel("files", gone[i].id); await dbDel("custom", id); } } catch (x) {}
+    files = files.filter(function (f) { return f.lessonId !== id; });
+    custom = custom.filter(function (c) { return c.id !== id; });
+    render(); toast("Leçon supprimée");
+  }
+});
+
+document.body.addEventListener("change", function (e) { if (e.target.matches("[data-kind]")) lastKind = e.target.value; });
+
+document.body.addEventListener("submit", async function (e) {
+  var form = e.target.closest(".newl");
+  if (!form) return;
+  e.preventDefault();
+  var title = form.elements.t.value.trim();
+  if (!title) return;
+  var rec = { id: "c-" + uid(), level: form.getAttribute("data-lv"), theme: parseInt(form.getAttribute("data-th"), 10), title: title };
+  try { if (storeOK) await dbPut("custom", rec); } catch (x) {}
+  custom.push(rec);
+  openThemes[rec.level + ":" + rec.theme] = true;
+  openLessons[rec.id] = true;
+  render(); toast("Leçon ajoutée");
+});
+
+document.getElementById("app").addEventListener("toggle", function (e) {
+  var d = e.target;
+  if (query) return;
+  if (d.matches(".theme")) { if (d.open) openThemes[d.getAttribute("data-theme")] = true; else delete openThemes[d.getAttribute("data-theme")]; }
+  else if (d.matches(".lesson")) { if (d.open) openLessons[d.getAttribute("data-lesson")] = true; else delete openLessons[d.getAttribute("data-lesson")]; }
+}, true);
+
+/* ---------- Démarrage ---------- */
+render();
+(async function () {
+  var notice = document.getElementById("notice");
+  try {
+    db = await openDB();
+    storeOK = true;
+    files = await dbAll("files");
+    custom = await dbAll("custom");
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (x) {}
+  } catch (err) {
+    storeOK = false;
+    notice.hidden = false;
+    notice.textContent = "Le stockage du navigateur n’est pas disponible ici. Vos fichiers ne seront pas conservés après la fermeture de la page.";
+  }
+  render();
+})();
+</script>
+</body>
+</html>
