@@ -226,7 +226,9 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 .vbody iframe { width: 100%; height: 100%; border: 0; background: #fff; }
 .vbody img { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
 .vbody pre { margin: 0; padding: 16px max(16px, env(safe-area-inset-left, 0px)); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
-.pdfpages { padding: 8px 8px 24px; }
+.vzoom { display: flex; gap: 6px; }
+.vbody { touch-action: pan-x pan-y; }
+.pdfpages { padding: 8px 8px 24px; width: max-content; min-width: 100%; box-sizing: border-box; }
 .pdfpages canvas { display: block; margin: 0 auto 10px; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .25); }
 .docx { padding: 16px max(16px, env(safe-area-inset-left, 0px)); max-width: 720px; margin: 0 auto; overflow-wrap: anywhere; }
 .docx table { border-collapse: collapse; width: 100%; }
@@ -240,7 +242,7 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 
 <div class="wrap">
   <header class="top">
-    <p class="eyebrow">Physique-Chimie · Côte d’Ivoire</p>
+    <p class="eyebrow">Physique-Chimie · Côte d’Ivoire · version 3 (zoom)</p>
     <h1>Classeur de cours</h1>
   </header>
   <div class="bar">
@@ -254,7 +256,7 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 
 <input type="file" id="picker" multiple hidden>
 <div id="viewer" hidden>
-  <div class="vhead"><strong id="vtitle"></strong><button class="btn small" id="vclose" type="button">Fermer</button></div>
+  <div class="vhead"><strong id="vtitle"></strong><span class="vzoom" id="vzoom" hidden><button class="btn small" id="vzm" type="button" aria-label="Réduire">−</button><button class="btn small" id="vzp" type="button" aria-label="Agrandir">+</button></span><button class="btn small" id="vclose" type="button">Fermer</button></div>
   <div class="vbody" id="vbody"></div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -463,7 +465,7 @@ async function addFiles(list) {
 }
 
 function resetViewer() {
-  viewToken++;
+  viewToken++; viewKind = ""; viewZoom = 1; var zz = document.getElementById("vzoom"); if (zz) zz.hidden = true;
   if (viewPdf) { try { viewPdf.destroy(); } catch (e) {} viewPdf = null; }
   if (viewerURL) { URL.revokeObjectURL(viewerURL); viewerURL = null; }
 }
@@ -473,21 +475,21 @@ function closeViewer() {
   document.getElementById("vbody").innerHTML = "";
 }
 
-/* Affiche un PDF page par page (lecteur intégré pdf.js, quand il est disponible). */
-async function renderPDF(blob, body, tok) {
-  var data = new Uint8Array(await blob.arrayBuffer());
-  var pdf = await pdfjsLib.getDocument({ data: data }).promise;
-  if (tok !== viewToken) { pdf.destroy(); return; }
-  viewPdf = pdf;
-  body.innerHTML = "";
+/* Affiche un PDF page par page (lecteur intégré pdf.js) avec zoom. */
+var viewKind = "", viewZoom = 1;
+function setZoomUI(kind) { viewKind = kind; document.getElementById("vzoom").hidden = !kind; }
+async function drawPages(body, tok) {
+  var pdf = viewPdf; if (!pdf) return;
+  var oldTop = body.scrollHeight ? body.scrollTop / body.scrollHeight : 0;
+  var oldLeft = body.scrollWidth ? (body.scrollLeft + body.clientWidth / 2) / body.scrollWidth : 0.5;
   var wrap = document.createElement("div");
   wrap.className = "pdfpages";
-  body.appendChild(wrap);
-  var cssW = Math.max(260, Math.min(body.clientWidth - 16, 900));
-  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var cssW = Math.max(240, (body.clientWidth - 16) * viewZoom);
+  var dpr = Math.min(window.devicePixelRatio || 1, 2, 2400 / cssW);
   var io = new IntersectionObserver(function (entries) {
     entries.forEach(function (en) { if (en.isIntersecting) { io.unobserve(en.target); en.target._draw(); } });
   }, { root: body, rootMargin: "900px 0px" });
+  var canv = [];
   for (var i = 1; i <= pdf.numPages; i++) {
     var page = await pdf.getPage(i);
     if (tok !== viewToken) return;
@@ -498,10 +500,65 @@ async function renderPDF(blob, body, tok) {
     c.style.width = cssW + "px";
     c.style.height = Math.round(cssW * base.height / base.width) + "px";
     (function (pg, cv, v) { cv._draw = function () { if (tok === viewToken) pg.render({ canvasContext: cv.getContext("2d"), viewport: v }); }; })(page, c, vp);
-    wrap.appendChild(c);
-    io.observe(c);
+    wrap.appendChild(c); canv.push(c);
+    if (i === 1) { body.innerHTML = ""; body.appendChild(wrap); body.scrollTop = 0; }
+  }
+  if (!wrap.parentNode) { body.innerHTML = ""; body.appendChild(wrap); }
+  canv.forEach(function (cv) { io.observe(cv); });
+  body.scrollTop = oldTop * body.scrollHeight;
+  body.scrollLeft = oldLeft * body.scrollWidth - body.clientWidth / 2;
+}
+async function renderPDF(blob, body, tok) {
+  var data = new Uint8Array(await blob.arrayBuffer());
+  var pdf = await pdfjsLib.getDocument({ data: data }).promise;
+  if (tok !== viewToken) { pdf.destroy(); return; }
+  viewPdf = pdf; viewZoom = 1; setZoomUI("pdf");
+  await drawPages(body, tok);
+}
+var zoomBusy = false;
+async function applyZoom(z) {
+  z = Math.max(0.6, Math.min(4, z));
+  if (z === viewZoom || zoomBusy) return;
+  var body = document.getElementById("vbody");
+  viewZoom = z;
+  if (viewKind === "pdf" && viewPdf) {
+    zoomBusy = true;
+    try { await drawPages(body, viewToken); } finally { zoomBusy = false; }
+  } else if (viewKind === "docx") {
+    var d = body.querySelector(".docx"); if (d) d.style.fontSize = (100 * z) + "%";
   }
 }
+document.getElementById("vzp").addEventListener("click", function () { applyZoom(viewZoom * 1.3); });
+document.getElementById("vzm").addEventListener("click", function () { applyZoom(viewZoom / 1.3); });
+/* Pincer avec deux doigts */
+(function () {
+  var body = document.getElementById("vbody"), d0 = 0, z0 = 1;
+  function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+  body.addEventListener("touchstart", function (e) { if (e.touches.length === 2 && viewKind) { d0 = dist(e.touches); z0 = viewZoom; } }, { passive: true });
+  body.addEventListener("touchmove", function (e) {
+    if (e.touches.length === 2 && d0 && viewKind) {
+      e.preventDefault();
+      var r = dist(e.touches) / d0, w = body.firstElementChild;
+      if (w) { w.style.transformOrigin = "50% 0"; w.style.transform = "scale(" + Math.max(0.5, Math.min(4, z0 * r)) / z0 + ")"; }
+    }
+  }, { passive: false });
+  body.addEventListener("touchend", function (e) {
+    if (d0 && e.touches.length < 2) {
+      var w = body.firstElementChild, m = w && /scale\(([\d.]+)\)/.exec(w.style.transform || "");
+      var f = m ? parseFloat(m[1]) : 1; d0 = 0;
+      if (w) w.style.transform = "";
+      if (Math.abs(f - 1) > 0.03) applyZoom(z0 * f);
+    }
+  }, { passive: true });
+})();
+/* Rotation de l'écran : on recalcule la largeur des pages */
+var rzT = null;
+window.addEventListener("resize", function () {
+  if (viewKind !== "pdf" || !viewPdf) return;
+  clearTimeout(rzT);
+  rzT = setTimeout(function () { var body = document.getElementById("vbody"); if (!document.getElementById("viewer").hidden) drawPages(body, viewToken); }, 250);
+});
+
 async function openFile(id) {
   var f = files.filter(function (x) { return x.id === id; })[0];
   if (!f) return;
@@ -533,7 +590,7 @@ async function openFile(id) {
     try {
       var res = await mammoth.convertToHtml({ arrayBuffer: await f.blob.arrayBuffer() });
       if (tk !== viewToken) return;
-      body.innerHTML = '<div class="docx">' + res.value + "</div>";
+      body.innerHTML = '<div class="docx">' + res.value + "</div>"; viewZoom = 1; setZoomUI("docx");
     } catch (err) {
       if (tk === viewToken) body.innerHTML = '<div class="vmsg"><p><strong>' + esc(f.name) + "</strong></p><p>Ce document Word n’a pas pu être affiché.</p></div>";
     }
