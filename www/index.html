@@ -217,6 +217,18 @@ details[open] > summary > .chev { transform: rotate(45deg); }
   min-height: 44px;
 }
 .empty { text-align: center; color: var(--muted); padding: 32px 8px; }
+.pill.done { background: var(--accent); color: var(--accent-ink); }
+.doneRow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.doneRow label { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; min-height: 44px; font-weight: 600; }
+.doneRow input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+.doneRow input[type=date] { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); min-height: 40px; }
+.progress { height: 8px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; margin: 0 0 14px; }
+.progress > i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.backup { margin: 28px 0 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); display: grid; gap: 10px; }
+.backup h2 { margin: 0; font-family: var(--font-display); font-size: 17px; }
+.backup p { margin: 0; font-size: 14px; color: var(--muted); }
+.backup p.warn { color: var(--danger); font-weight: 600; }
+.backup .brow { display: flex; flex-wrap: wrap; gap: 8px; }
 .foot { margin: 28px 0 0; font-size: 13px; color: var(--muted); }
 #viewer { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
 #viewer[hidden] { display: none; }
@@ -242,7 +254,7 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 
 <div class="wrap">
   <header class="top">
-    <p class="eyebrow">Physique-Chimie · Côte d’Ivoire · version 3 (zoom)</p>
+    <p class="eyebrow">Physique-Chimie · Côte d’Ivoire · version 4 (sauvegarde)</p>
     <h1>Classeur de cours</h1>
   </header>
   <div class="bar">
@@ -251,10 +263,16 @@ details[open] > summary > .chev { transform: rotate(45deg); }
   </div>
   <div id="notice" hidden></div>
   <main id="app"></main>
+  <section class="backup" aria-label="Sauvegarde">
+    <h2>Sauvegarde</h2>
+    <p id="bkinfo"></p>
+    <div class="brow"><button class="btn primary" type="button" data-act="export">Sauvegarder mes cours</button><button class="btn" type="button" data-act="import">Restaurer une sauvegarde</button></div>
+  </section>
   <p class="foot">Programmes officiels de 5ème, 4ème, 3ème, 2nde C, Terminale C et Terminale D. Les durées sont celles du guide d’exécution. Vos fichiers sont enregistrés sur cet appareil, dans ce navigateur, et ne sont envoyés nulle part.</p>
 </div>
 
 <input type="file" id="picker" multiple hidden>
+<input type="file" id="restorer" hidden>
 <div id="viewer" hidden>
   <div class="vhead"><strong id="vtitle"></strong><span class="vzoom" id="vzoom" hidden><button class="btn small" id="vzm" type="button" aria-label="Réduire">−</button><button class="btn small" id="vzp" type="button" aria-label="Agrandir">+</button></span><button class="btn small" id="vclose" type="button">Fermer</button></div>
   <div class="vbody" id="vbody"></div>
@@ -323,6 +341,12 @@ var openLessons = {};
 var pendingDel = null;
 var pendingLesson = null;
 var lastKind = KINDS[0];
+var prog = {};        /* {lessonId: "AAAA-MM-JJ"} leçons faites */
+var lastBackup = "";
+try { prog = JSON.parse(localStorage.getItem("classeur-avancement") || "{}") || {}; lastBackup = localStorage.getItem("classeur-sauvegarde") || ""; } catch (e) { prog = {}; }
+function saveProg() { try { localStorage.setItem("classeur-avancement", JSON.stringify(prog)); } catch (e) {} }
+function today() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function frDate(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; }
 var viewerURL = null;
 var viewToken = 0;
 var viewPdf = null;
@@ -384,6 +408,11 @@ function filesOfLevel(lv) {
   lv.themes.forEach(function (th, ti) { lessonsOf(lv, ti).forEach(function (l) { ids[l.id] = 1; }); });
   return files.filter(function (f) { return ids[f.lessonId]; }).length;
 }
+function doneCount(lv, ti) {
+  var n = 0, themes = ti === undefined ? lv.themes.map(function (t, i) { return i; }) : [ti];
+  themes.forEach(function (i) { lessonsOf(lv, i).forEach(function (l) { if (prog[l.id]) n++; }); });
+  return n;
+}
 function lessonCount(lv) { var n = 0; lv.themes.forEach(function (th, ti) { n += lessonsOf(lv, ti).length; }); return n; }
 
 /* ---------- Rendu ---------- */
@@ -400,8 +429,8 @@ function lessonHTML(L) {
   var rm = L.custom ? '<button class="btn danger small" type="button" data-act="rmlesson" data-id="' + L.id + '">' + (pendingDel === L.id ? "Confirmer la suppression" : "Supprimer cette leçon") + "</button>" : "";
   return '<details class="lesson" data-lesson="' + L.id + '"' + (openLessons[L.id] ? " open" : "") + ">" +
     '<summary><span class="ltxt"><span class="ltitle">' + esc(L.title) + "</span>" + (L.meta ? '<span class="lmeta">' + esc(L.meta) + "</span>" : "") + "</span>" +
-    (fs.length ? '<span class="pill">' + plural(fs.length, "fichier", "fichiers") + "</span>" : "") + '<span class="chev"></span></summary>' +
-    '<div class="lbody">' + list + '<div class="add"><select data-kind aria-label="Type de document">' + opts + '</select><button class="btn primary" type="button" data-act="add" data-lesson="' + L.id + '">Ajouter des fichiers</button></div>' + rm + "</div></details>";
+    (prog[L.id] ? '<span class="pill done">Fait</span>' : "") + (fs.length ? '<span class="pill">' + plural(fs.length, "fichier", "fichiers") + "</span>" : "") + '<span class="chev"></span></summary>' +
+    '<div class="lbody"><div class="doneRow"><label><input type="checkbox" data-done="' + L.id + '"' + (prog[L.id] ? " checked" : "") + '> Leçon faite</label>' + (prog[L.id] ? '<input type="date" data-pdate="' + L.id + '" value="' + esc(prog[L.id]) + '" aria-label="Date">' : "") + "</div>" + list + '<div class="add"><select data-kind aria-label="Type de document">' + opts + '</select><button class="btn primary" type="button" data-act="add" data-lesson="' + L.id + '">Ajouter des fichiers</button></div>' + rm + "</div></details>";
 }
 
 function themeHTML(lv, ti, filterFn, forceOpen) {
@@ -412,11 +441,12 @@ function themeHTML(lv, ti, filterFn, forceOpen) {
   var nFiles = 0;
   lessonsOf(lv, ti).forEach(function (l) { nFiles += files.filter(function (f) { return f.lessonId === l.id; }).length; });
   var form = filterFn ? "" : '<form class="newl" data-lv="' + lv.id + '" data-th="' + ti + '"><input name="t" maxlength="120" placeholder="Nouvelle leçon" aria-label="Titre de la nouvelle leçon"><button class="btn small" type="submit">Ajouter</button></form>';
-  return '<details class="theme" data-theme="' + key + '"' + (forceOpen || openThemes[key] ? " open" : "") + "><summary><span class=\"tname\">" + esc(lv.themes[ti][0]) + '</span><span class="tcount">' + plural(ls.length, "leçon", "leçons") + (nFiles ? " · " + plural(nFiles, "fichier", "fichiers") : "") + '</span><span class="chev"></span></summary>' +
+  return '<details class="theme" data-theme="' + key + '"' + (forceOpen || openThemes[key] ? " open" : "") + "><summary><span class=\"tname\">" + esc(lv.themes[ti][0]) + '</span><span class="tcount">' + plural(ls.length, "leçon", "leçons") + (doneCount(lv, ti) ? " · " + doneCount(lv, ti) + " faite" + (doneCount(lv, ti) > 1 ? "s" : "") : "") + (nFiles ? " · " + plural(nFiles, "fichier", "fichiers") : "") + '</span><span class="chev"></span></summary>' +
     '<div class="lessons">' + ls.map(lessonHTML).join("") + "</div>" + form + "</details>";
 }
 
 function render() {
+  updateBackupInfo();
   var tabs = document.getElementById("tabs");
   var app = document.getElementById("app");
   tabs.hidden = !!query;
@@ -430,7 +460,9 @@ function render() {
   if (!query) {
     var lv = LEVELS.filter(function (l) { return l.id === currentLevel; })[0];
     var total = 0; lv.themes.forEach(function (t, i) { total += lessonsOf(lv, i).length; });
-    app.innerHTML = '<p class="summaryline">' + plural(lv.themes.length, "thème", "thèmes") + " · " + plural(total, "leçon", "leçons") + "</p>" +
+    var dn = doneCount(lv), pct = total ? Math.round(100 * dn / total) : 0;
+    app.innerHTML = '<p class="summaryline">' + plural(lv.themes.length, "thème", "thèmes") + " · " + plural(total, "leçon", "leçons") + " · " + dn + " faite" + (dn > 1 ? "s" : "") + " (" + pct + " %)</p>" +
+      '<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Avancement du programme"><i style="width:' + pct + '%"></i></div>' +
       lv.themes.map(function (t, i) { return themeHTML(lv, i, null, false); }).join("");
     return;
   }
@@ -448,6 +480,96 @@ function render() {
     if (block) out += '<h2 class="levelhead">' + esc(lv.label) + "</h2>" + block;
   });
   app.innerHTML = out ? '<p class="summaryline">' + plural(hits, "résultat", "résultats") + "</p>" + out : '<p class="empty">Aucune leçon ni aucun fichier ne correspond à « ' + esc(query) + " ».</p>";
+}
+
+/* ---------- Sauvegarde et restauration ---------- */
+var MAGIC = "CPCSAV01";
+function updateBackupInfo() {
+  var el = document.getElementById("bkinfo"); if (!el) return;
+  var n = files.length, warn = false, txt;
+  if (lastBackup) {
+    var days = Math.floor((Date.now() - new Date(lastBackup).getTime()) / 86400000);
+    txt = "Dernière sauvegarde : " + frDate(lastBackup.slice(0, 10)) + ".";
+    if (n && days > 30) { warn = true; txt += " Cela fait plus d’un mois : pensez à en refaire une."; }
+  } else {
+    txt = n ? "Vous n’avez encore fait aucune sauvegarde. Si vous désinstallez l’application, tout sera perdu." : "La sauvegarde garde vos fichiers, vos leçons ajoutées et l’avancement dans un seul fichier.";
+    warn = n > 0;
+  }
+  el.textContent = txt; el.className = warn ? "warn" : "";
+}
+function toB64(blob) {
+  return new Promise(function (res, rej) {
+    var r = new FileReader();
+    r.onload = function () { var u = String(r.result); res(u.slice(u.indexOf(",") + 1)); };
+    r.onerror = function () { rej(r.error); };
+    r.readAsDataURL(blob);
+  });
+}
+function buildBackup() {
+  var meta = { app: "classeur-pc", v: 1, date: new Date().toISOString(), custom: custom, progress: prog,
+    files: files.map(function (f) { return { id: f.id, lessonId: f.lessonId, kind: f.kind, name: f.name, type: f.type, size: f.blob.size, added: f.added }; }) };
+  var enc = new TextEncoder(), head = enc.encode(JSON.stringify(meta)), len = new Uint8Array(4);
+  new DataView(len.buffer).setUint32(0, head.length, true);
+  var parts = [enc.encode(MAGIC), len, head];
+  files.forEach(function (f) { parts.push(f.blob); });
+  return new Blob(parts, { type: "application/octet-stream" });
+}
+var bkBusy = false;
+async function exportBackup() {
+  if (bkBusy) return;
+  bkBusy = true; toast("Préparation de la sauvegarde…");
+  try {
+    var blob = buildBackup(), name = "ClasseurPC-sauvegarde-" + today() + ".cpc";
+    var cap = window.Capacitor, P = cap && cap.Plugins;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform() && P && P.Filesystem && P.Share) {
+      var CH = 3 * 512 * 1024;
+      for (var off = 0, first = true; off < blob.size || first; off += CH) {
+        var data = await toB64(blob.slice(off, off + CH));
+        if (first) { await P.Filesystem.writeFile({ path: name, data: data, directory: "CACHE" }); first = false; }
+        else { await P.Filesystem.appendFile({ path: name, data: data, directory: "CACHE" }); }
+      }
+      var u = await P.Filesystem.getUri({ path: name, directory: "CACHE" });
+      await P.Share.share({ title: "Sauvegarde Classeur PC", dialogTitle: "Enregistrer la sauvegarde", url: u.uri });
+    } else {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 20000);
+    }
+    lastBackup = new Date().toISOString();
+    try { localStorage.setItem("classeur-sauvegarde", lastBackup); } catch (e) {}
+    updateBackupInfo();
+  } catch (err) {
+    var m = String(err && err.message || err);
+    if (!/cancel|annul|dismiss/i.test(m)) toast("La sauvegarde a échoué. Espace insuffisant ?");
+  }
+  bkBusy = false;
+}
+async function importBackup(file) {
+  if (!file) return;
+  try {
+    var magic = await file.slice(0, 8).text();
+    if (magic !== MAGIC) { toast("Ce fichier n’est pas une sauvegarde du Classeur PC."); return; }
+    var hl = new DataView(await file.slice(8, 12).arrayBuffer()).getUint32(0, true);
+    var meta = JSON.parse(await file.slice(12, 12 + hl).text());
+    var off = 12 + hl, added = 0, had = 0, lessons = 0, marks = 0;
+    toast("Restauration en cours…");
+    for (var i = 0; i < (meta.custom || []).length; i++) {
+      var c = meta.custom[i];
+      if (!custom.some(function (x) { return x.id === c.id; })) { try { if (storeOK) await dbPut("custom", c); } catch (e) {} custom.push(c); lessons++; }
+    }
+    for (var j = 0; j < (meta.files || []).length; j++) {
+      var fm = meta.files[j], part = file.slice(off, off + fm.size, fm.type || "");
+      off += fm.size;
+      if (files.some(function (x) { return x.id === fm.id; })) { had++; continue; }
+      var rec = { id: fm.id, lessonId: fm.lessonId, kind: fm.kind, name: fm.name, type: fm.type || "", size: fm.size, added: fm.added, blob: part };
+      try { if (storeOK) await dbPut("files", rec); files.push(rec); added++; } catch (e) {}
+    }
+    Object.keys(meta.progress || {}).forEach(function (k) { if (!prog[k]) { prog[k] = meta.progress[k]; marks++; } });
+    saveProg();
+    render();
+    toast("Restauré : " + plural(added, "fichier", "fichiers") + (had ? ", " + had + " déjà présents" : "") + (lessons ? ", " + plural(lessons, "leçon ajoutée", "leçons ajoutées") : "") + (marks ? ", " + plural(marks, "leçon faite", "leçons faites") : ""));
+  } catch (err) { toast("Cette sauvegarde n’a pas pu être lue."); }
 }
 
 /* ---------- Actions ---------- */
@@ -623,6 +745,10 @@ document.body.addEventListener("click", async function (e) {
     var sel = b.parentElement.querySelector("[data-kind]");
     if (sel) lastKind = sel.value;
     document.getElementById("picker").click();
+  } else if (act === "export") {
+    exportBackup();
+  } else if (act === "import") {
+    document.getElementById("restorer").click();
   } else if (act === "open") {
     openFile(id);
   } else if (act === "del") {
@@ -642,7 +768,13 @@ document.body.addEventListener("click", async function (e) {
   }
 });
 
-document.body.addEventListener("change", function (e) { if (e.target.matches("[data-kind]")) lastKind = e.target.value; });
+document.body.addEventListener("change", function (e) {
+  var t = e.target;
+  if (t.matches("[data-kind]")) lastKind = t.value;
+  else if (t.matches("[data-done]")) { var id = t.getAttribute("data-done"); if (t.checked) prog[id] = today(); else delete prog[id]; saveProg(); openLessons[id] = true; render(); }
+  else if (t.matches("[data-pdate]")) { if (t.value) { prog[t.getAttribute("data-pdate")] = t.value; saveProg(); render(); } }
+});
+document.getElementById("restorer").addEventListener("change", function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; importBackup(f); });
 
 document.body.addEventListener("submit", async function (e) {
   var form = e.target.closest(".newl");
